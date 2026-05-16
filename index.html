@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>The Most Dangerous Writing App — D90</title>
+<meta name="description" content="Type continuously. Stop for 5 seconds and everything you wrote disappears. A writing app with no mercy." />
+<style>
+  :root {
+    --bg: #1e1e2e;
+    --bg-panic: #5b1d1d;
+    --fg: #f5f5f5;
+    --muted: #a6adc8;
+    --accent: #f38ba8;
+    --good: #a6e3a1;
+    --bmc: #ffdd00;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: var(--bg);
+    color: var(--fg);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    transition: background 0.4s ease;
+    display: flex; flex-direction: column;
+    min-height: 100vh;
+  }
+  body.panic { background: var(--bg-panic); }
+  body.panic #editor { background: var(--bg-panic); }
+  header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 18px 28px;
+    border-bottom: 1px solid rgba(255,255,255,0.06);
+  }
+  h1 { font-size: 16px; margin: 0; font-weight: 700; letter-spacing: 0.3px; }
+  h1 .skull { color: var(--accent); }
+  .meta { display: flex; gap: 18px; align-items: center; font-size: 13px; color: var(--muted); }
+  .meta b { color: var(--fg); }
+  .bar-wrap {
+    height: 4px; background: rgba(255,255,255,0.08);
+  }
+  #bar {
+    height: 100%; width: 0%;
+    background: var(--accent);
+    transition: width 0.1s linear;
+  }
+  main {
+    flex: 1; display: flex; flex-direction: column;
+    padding: 24px 28px 8px;
+  }
+  #editor {
+    flex: 1;
+    width: 100%;
+    background: var(--bg);
+    color: var(--fg);
+    border: none; outline: none; resize: none;
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 18px; line-height: 1.6;
+    padding: 12px;
+    transition: background 0.4s ease;
+  }
+  #status {
+    padding: 8px 28px 14px;
+    font-size: 13px; color: var(--muted);
+    min-height: 22px;
+  }
+  #status.win { color: var(--good); }
+  #status.dead { color: var(--accent); }
+  footer {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 14px 28px 22px;
+    font-size: 12px; color: var(--muted);
+  }
+  .bmc {
+    display: inline-flex; align-items: center; gap: 8px;
+    background: var(--bmc); color: #111;
+    padding: 10px 16px; border-radius: 999px;
+    font-weight: 700; font-size: 13px;
+    text-decoration: none;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.25);
+    transition: transform 0.15s ease;
+  }
+  .bmc:hover { transform: translateY(-1px); }
+  .bmc svg { width: 18px; height: 18px; }
+  .links a { color: var(--muted); text-decoration: none; margin-left: 14px; }
+  .links a:hover { color: var(--fg); }
+  @media (max-width: 600px) {
+    header { flex-direction: column; gap: 8px; align-items: flex-start; }
+    footer { flex-direction: column; gap: 12px; align-items: flex-start; }
+  }
+</style>
+</head>
+<body>
+  <header>
+    <h1><span class="skull">💀</span> The Most Dangerous Writing App</h1>
+    <div class="meta">
+      <span>Idle limit: <b id="limit">5s</b></span>
+      <span>Goal: <b id="goal">250</b> words</span>
+      <span><b id="count">0</b> words</span>
+    </div>
+  </header>
+
+  <div class="bar-wrap"><div id="bar"></div></div>
+
+  <main>
+    <textarea id="editor" placeholder="Start typing. If you stop for 5 seconds, everything you wrote disappears." autofocus></textarea>
+  </main>
+
+  <div id="status">Start typing to begin.</div>
+
+  <footer>
+    <a class="bmc" href="https://buymeacoffee.com/chenbuilds?new=1" target="_blank" rel="noopener">
+      <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <path d="M5 8h12v2a5 5 0 0 1-5 5h-2a5 5 0 0 1-5-5V8z" stroke="#111" stroke-width="1.6"/>
+        <path d="M17 9h1.5a2.5 2.5 0 0 1 0 5H17" stroke="#111" stroke-width="1.6"/>
+        <path d="M8 4c0 1 1 1 1 2s-1 1-1 2M11 4c0 1 1 1 1 2s-1 1-1 2M14 4c0 1 1 1 1 2s-1 1-1 2" stroke="#111" stroke-width="1.6" stroke-linecap="round"/>
+      </svg>
+      Buy me a coffee
+    </a>
+    <div class="links">
+      <span>Day 90 — 100 Days of Code · </span>
+      <a href="reflection.md">Reflection</a>
+      <a href="dangerous_writer.py">Python desktop version</a>
+    </div>
+  </footer>
+
+<script>
+(() => {
+  const IDLE_LIMIT_MS = 5000;
+  const TICK_MS = 100;
+  const WORD_GOAL = 250;
+
+  const editor = document.getElementById('editor');
+  const bar = document.getElementById('bar');
+  const status = document.getElementById('status');
+  const count = document.getElementById('count');
+  document.getElementById('limit').textContent = (IDLE_LIMIT_MS / 1000) + 's';
+  document.getElementById('goal').textContent = WORD_GOAL;
+
+  let lastKey = performance.now();
+  let running = false;
+  let finished = false;
+
+  function words(s) { return s.trim() ? s.trim().split(/\s+/).length : 0; }
+
+  function tick() {
+    if (running && !finished) {
+      const idle = performance.now() - lastKey;
+      const pct = Math.min(idle / IDLE_LIMIT_MS, 1) * 100;
+      bar.style.width = pct + '%';
+      document.body.classList.toggle('panic', idle > IDLE_LIMIT_MS * 0.6);
+
+      if (idle >= IDLE_LIMIT_MS) wipe();
+    }
+    requestAnimationFrame(() => setTimeout(tick, TICK_MS));
+  }
+
+  function wipe() {
+    editor.value = '';
+    running = false;
+    bar.style.width = '0%';
+    document.body.classList.remove('panic');
+    status.className = 'dead';
+    status.textContent = '💀 Wiped. Start over.';
+    updateCount();
+  }
+
+  function win() {
+    finished = true;
+    running = false;
+    document.body.classList.remove('panic');
+    bar.style.width = '0%';
+    status.className = 'win';
+    status.textContent = '🏆 You survived. Your words are safe.';
+    // Offer a download so the writer actually keeps their work
+    const blob = new Blob([editor.value], { type: 'text/plain' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = 'session.txt';
+    a.textContent = ' Download session.txt';
+    a.style.color = 'var(--good)';
+    status.appendChild(a);
+  }
+
+  function updateCount() {
+    const n = words(editor.value);
+    count.textContent = n;
+    if (n >= WORD_GOAL && !finished) win();
+  }
+
+  editor.addEventListener('input', () => {
+    if (finished) return;
+    running = true;
+    lastKey = performance.now();
+    status.className = '';
+    status.textContent = 'Keep typing…';
+    updateCount();
+  });
+
+  // Prevent accidental tab-out from feeling like victory
+  window.addEventListener('beforeunload', (e) => {
+    if (running && !finished && editor.value.length > 0) {
+      e.preventDefault(); e.returnValue = '';
+    }
+  });
+
+  tick();
+})();
+</script>
+</body>
+</html>
